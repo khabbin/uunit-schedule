@@ -11,22 +11,27 @@
       </button>
     </div>
 
-    <div class="controls">
-      <select class="group-select" [ngModel]="selectedGroupId" (ngModelChange)="onGroupChange($event)">
-        @for (group of groups; track group.id) {
-          <option [value]="group.id">{{ group.name }}</option>
-        }
-      </select>
+    @if (viewMode() !== 'search') {
+      <div class="controls">
+        <select class="group-select" (change)="onGroupChange($event)">
+          @for (group of groups; track group.id) {
+            <option [value]="group.id" [selected]="group.id === selectedGroupId()">
+              {{ group.name }}
+            </option>
+          }
+        </select>
 
-      <div class="week-status">
-        Сейчас <strong>{{ currentRealWeek }}-я неделя</strong>
+        <div class="week-status">
+          Сейчас <strong>{{ currentRealWeek }}-я неделя</strong>
+        </div>
       </div>
-    </div>
+    }
 
     <nav class="tabs">
       <button [class.active]="viewMode() === 'today'" (click)="setMode('today')">Сегодня</button>
       <button [class.active]="viewMode() === 'tomorrow'" (click)="setMode('tomorrow')">Завтра</button>
-      <button [class.active]="viewMode() === 'week'" (click)="setMode('week')">Вся неделя</button>
+      <button [class.active]="viewMode() === 'week'" (click)="setMode('week')">Неделя</button>
+      <button [class.active]="viewMode() === 'search'" (click)="setMode('search')">🔍 Поиск</button>
     </nav>
 
     <div class="week-switcher">
@@ -37,7 +42,69 @@
   </header>
 
   <main class="content">
-    @if (viewMode() !== 'week') {
+    @if (viewMode() === 'search') {
+      <section class="search-section">
+        <div class="search-box">
+          <input
+            type="text"
+            class="search-input"
+            placeholder="Фамилия преподавателя, ауд. 304 или предмет..."
+            [value]="searchQuery()"
+            (input)="onSearchInput($event)"
+          />
+          @if (searchQuery()) {
+            <button class="clear-btn" (click)="setQuickSearch('')">✕</button>
+          }
+        </div>
+
+        <div class="quick-chips">
+          <span>Быстрый пример:</span>
+          <button (click)="setQuickSearch('Музафаров')">Музафаров</button>
+          <button (click)="setQuickSearch('Беликова')">Беликова</button>
+          <button (click)="setQuickSearch('ауд. 304')">ауд. 304</button>
+        </div>
+
+        @if (searchQuery().trim().length >= 2) {
+          <p class="search-count">Найдено пар на {{ selectedWeek() }}-й неделе: <strong>{{ getSearchResults().length }}</strong></p>
+
+          @if (getSearchResults().length > 0) {
+            <div class="lessons-list">
+              @for (item of getSearchResults(); track $index) {
+                <article class="card" [class.card--now]="isLessonNow(item.lesson)">
+                  <div class="card__time">
+                    <span class="day-chip">{{ item.dayName }}</span>
+                    <span class="time-range">{{ item.lesson.timeStart }} – {{ item.lesson.timeEnd }}</span>
+                    @if (isLessonNow(item.lesson)) {
+                      <span class="live-badge">Идёт сейчас</span>
+                    }
+                  </div>
+
+                  <div class="card__body">
+                    <div class="group-pill">{{ item.groupName }}</div>
+                    <div class="card__subject">{{ item.lesson.subject }}</div>
+                    <div class="card__meta">
+                      <span class="tag">{{ item.lesson.type }}</span>
+                      <span class="room">{{ item.lesson.room }}</span>
+                    </div>
+                    <div class="card__teacher">{{ item.lesson.teacher }}</div>
+                  </div>
+                </article>
+              }
+            </div>
+          } @else {
+            <div class="empty-state">
+              <div class="empty-state__icon">🔎</div>
+              <p>На {{ selectedWeek() }}-й неделе по запросу «{{ searchQuery() }}» пар не найдено.</p>
+            </div>
+          }
+        } @else {
+          <div class="empty-state">
+            <div class="empty-state__icon">👨‍🏫</div>
+            <p>Введите минимум 2 буквы, чтобы найти преподавателя или аудиторию.</p>
+          </div>
+        }
+      </section>
+    } @else if (viewMode() !== 'week') {
       <h2 class="day-title">
         {{ dayNames[targetDayNumber] }}
         @if (viewMode() === 'today') { <span class="badge-today">сегодня</span> }

@@ -1,21 +1,27 @@
 import { Component, OnInit, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { GROUPS_DATA } from './schedule.data';
 import { GroupSchedule, Lesson } from './schedule.model';
 
-type ViewMode = 'today' | 'tomorrow' | 'week';
+type ViewMode = 'today' | 'tomorrow' | 'week' | 'search';
+
+export interface SearchResultItem {
+  groupName: string;
+  dayName: string;
+  day: number;
+  lesson: Lesson;
+}
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [FormsModule],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
 export class App implements OnInit {
   groups: GroupSchedule[] = GROUPS_DATA;
-  selectedGroupId = 'pmi-3';
+  selectedGroupId = signal<string>('pmi-3');
   viewMode = signal<ViewMode>('today');
+  searchQuery = signal<string>('');
   
   currentRealWeek = 1;
   selectedWeek = signal<number>(1);
@@ -40,7 +46,7 @@ export class App implements OnInit {
 
     const savedGroup = localStorage.getItem('uunit_group');
     if (savedGroup && this.groups.some(g => g.id === savedGroup)) {
-      this.selectedGroupId = savedGroup;
+      this.selectedGroupId.set(savedGroup);
     }
 
     this.currentRealWeek = this.calculateStudyWeek(new Date());
@@ -72,9 +78,19 @@ export class App implements OnInit {
     localStorage.setItem('uunit_theme', next ? 'dark' : 'light');
   }
 
-  onGroupChange(newId: string): void {
-    this.selectedGroupId = newId;
-    localStorage.setItem('uunit_group', newId);
+  onGroupChange(event: Event): void {
+    const val = (event.target as HTMLSelectElement).value;
+    this.selectedGroupId.set(val);
+    localStorage.setItem('uunit_group', val);
+  }
+
+  onSearchInput(event: Event): void {
+    const val = (event.target as HTMLInputElement).value;
+    this.searchQuery.set(val);
+  }
+
+  setQuickSearch(query: string): void {
+    this.searchQuery.set(query);
   }
 
   setMode(mode: ViewMode): void {
@@ -96,7 +112,7 @@ export class App implements OnInit {
   }
 
   get currentGroup(): GroupSchedule {
-    return this.groups.find(g => g.id === this.selectedGroupId) || this.groups[0];
+    return this.groups.find(g => g.id === this.selectedGroupId()) || this.groups[0];
   }
 
   get targetDayNumber(): number {
@@ -126,8 +142,38 @@ export class App implements OnInit {
     }));
   }
 
+  // Глобальный поиск по всем 9 группам (преподаватель, аудитория, предмет)
+  getSearchResults(): SearchResultItem[] {
+    const q = this.searchQuery().trim().toLowerCase();
+    if (q.length < 2) return [];
+
+    const week = this.selectedWeek();
+    const results: SearchResultItem[] = [];
+
+    for (const group of this.groups) {
+      for (const lesson of group.lessons) {
+        if (!lesson.weeks.includes(week)) continue;
+
+        const matchTeacher = lesson.teacher.toLowerCase().includes(q);
+        const matchRoom = lesson.room.toLowerCase().includes(q);
+        const matchSubject = lesson.subject.toLowerCase().includes(q);
+
+        if (matchTeacher || matchRoom || matchSubject) {
+          results.push({
+            groupName: group.name,
+            dayName: this.dayNames[lesson.day],
+            day: lesson.day,
+            lesson
+          });
+        }
+      }
+    }
+
+    return results.sort((a, b) => a.day - b.day || a.lesson.pairNumber - b.lesson.pairNumber);
+  }
+
   isLessonNow(lesson: Lesson): boolean {
-    if (this.viewMode() !== 'today' || this.selectedWeek() !== this.currentRealWeek) {
+    if (this.selectedWeek() !== this.currentRealWeek) {
       return false;
     }
     const now = new Date();
